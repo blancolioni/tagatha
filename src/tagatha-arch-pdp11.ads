@@ -1,9 +1,13 @@
+private with Ada.Strings.Unbounded;
+
 package Tagatha.Arch.Pdp11 is
 
    subtype Parent is Arch.Instance;
    type Instance is new Parent with private;
 
 private
+
+   --  R0 and AC1 hold results, R1 and AC0 are scratch, R5 is the frame.
 
    type Register_Index is range 0 .. 7;
    subtype Temporary_Register_Index is
@@ -21,8 +25,25 @@ private
 
    type Instance is new Parent with
       record
-         Temps     : Register_Assignments    := [others => 0];
-         Acc_Temps : Accumulator_Assignments := [others => 0];
+         Temps          : Register_Assignments    := [others => 0];
+         Acc_Temps      : Accumulator_Assignments := [others => 0];
+         Layout         : Frame_Layout            := General_Frame;
+         First_Line     : Natural := 0;
+         --  How many lines there were before the routine
+
+         Last_Short     : Natural := 0;
+         --  The last label of the form n$
+
+         Compare_Op     : Operator := Op_EQ;
+         Compare_Length : Natural  := 0;
+         Compare_End    : Natural  := 0;
+         --  The number of lines after the last comparison, and after the code
+         --  that turns its flags into a Boolean. A branch that follows it at
+         --  once uses the flags instead.
+
+         R1_Address     : Ada.Strings.Unbounded.Unbounded_String;
+         --  The operand that we last loaded into R1 as an address, if it is
+         --  certain that R1 still has it
       end record;
 
    overriding function No_Operand
@@ -73,6 +94,10 @@ private
       First_Write : Boolean;
       Last_Read   : Boolean)
       return Operand_Interface'Class;
+
+   overriding procedure Local_Label
+     (This  : in out Instance;
+      Label : Positive);
 
    overriding procedure Name_Label
      (This : in out Instance;
@@ -135,17 +160,5 @@ private
       record
          Content : Operand_Content;
       end record;
-
-   function Word_Size
-     (This : Pdp11_Operand_Instance)
-      return Positive
-   is (1);
-
-   function Offset_Image
-     (This        : Pdp11_Operand_Instance;
-      Src         : Boolean;
-      Word_Offset : Natural  := 0)
-      return String
-   is (Pdp11_Operand_Instance'Class (This).Image);
 
 end Tagatha.Arch.Pdp11;

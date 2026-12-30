@@ -1150,7 +1150,11 @@ package body Tagatha.Code is
                   Src_2 : constant Tagatha.Arch.Operand_Interface'Class :=
                             Get_Operand (Instruction.Src_2);
                   Dst   : constant Tagatha.Arch.Operand_Interface'Class :=
-                            Get_Operand (Instruction.Dst, True);
+                            Get_Operand
+                              (Instruction.Dst,
+                               Is_Dst => Instruction.T_Op /= Op_Store
+                                 or else Instruction.Dst.Class
+                                           /= Temporary_Operand);
                begin
                   Target.Transfer (Dst, Src_1, Src_2, Instruction.T_Op);
                end;
@@ -1235,7 +1239,9 @@ package body Tagatha.Code is
             when Transfer =>
                Update_Operand (Instruction.Src_1);
                Update_Operand (Instruction.Src_2);
-               Update_Operand (Instruction.Dst, True);
+               --  A store only reads its destination, which is an address
+               Update_Operand (Instruction.Dst,
+                               Is_Dst => Instruction.T_Op /= Op_Store);
          end case;
       end Update_Temporaries;
 

@@ -15,6 +15,7 @@ procedure Tests is
    procedure Unused_Float_Argument;
    procedure Float_Memory;
    procedure Float_Conversion;
+   procedure Pdp11_Code;
 
    procedure Check
      (Name     : String;
@@ -353,6 +354,70 @@ procedure Tests is
              "set %1, %2");
    end Next_3X_1;
 
+   ----------------
+   -- Pdp11_Code --
+   ----------------
+
+   procedure Pdp11_Code is
+      Path : constant String := "pdp11_code.m11";
+      Code : Tagatha.Code.Instance;
+      Out_Label : constant Tagatha.Code.Label := Code.Next_Label;
+   begin
+      Code.Begin_Routine ("sample");
+
+      --  Four integers, and then a float
+      for I in Tagatha.Local_Index range 1 .. 4 loop
+         Code.Push_Constant (Tagatha.Int_32 (I));
+         Code.Pop_Local (I);
+      end loop;
+      Code.Push_Constant (Tagatha.Floating_Point_Constant'(0.1));
+      Code.Pop_Local (5, Tagatha.Floating_Point_Content);
+
+      --  A float at word 2 of what an address points to
+      Code.Push_Local (1);
+      Code.Dereference (Tagatha.Floating_Point_Content, 2);
+      Code.Push_Constant (Tagatha.Word_64'(8#160004#));
+      Code.Pop_Indirect (Tagatha.Floating_Point_Content);
+
+      --  Both sides are in memory, so the right one needs a register, and
+      --  the left one should not take the same
+      Code.Push_Local (2);
+      Code.Push_Constant (Tagatha.Word_64'(8#100004#));
+      Code.Dereference;
+      Code.Operate (Tagatha.Op_LT);
+      Code.Branch (Tagatha.Z, Out_Label);
+
+      Code.Push_Local (3);
+      Code.Push_Constant (Tagatha.Int_32'(1));
+      Code.Operate (Tagatha.Op_And);
+      Code.Pop_Local (3);
+
+      Code.Set_Label (Out_Label);
+      Code.Exit_Routine;
+      Code.End_Routine;
+
+      declare
+         Target : Tagatha.Arch.Pdp11.Instance;
+      begin
+         Code.Generate (Target);
+         Target.Save (Path);
+      end;
+
+      Check ("pdp11: the frame counts in octal", Path, "SUB #14, SP");
+      Check ("pdp11: so do locals", Path, "MOV #4, -10(R5)");
+      Check ("pdp11: a float takes two words", Path, "STF AC0, -14(R5)");
+      Check ("pdp11: a float is 32 bits", Path, "LDF #7563146315, AC0");
+      Check ("pdp11: offsets are in words", Path, "LDF 4(R1), AC2");
+      Check ("pdp11: a fixed address needs no register", Path,
+             "STF AC2, @#160004");
+      Check ("pdp11: a comparison keeps both sides", Path,
+             "CMP -4(R5), R2");
+      Check ("pdp11: a branch uses the comparison", Path, "BGE L1");
+      Check ("pdp11: and clears the other bits", Path,
+             "BIC #177776, -6(R5)");
+      Check ("pdp11: a routine returns", Path, "RTS PC");
+   end Pdp11_Code;
+
    ----------------------------
    -- Unused_Float_Argument --
    ----------------------------
@@ -392,6 +457,7 @@ begin
    Unused_Float_Argument;
    Float_Memory;
    Float_Conversion;
+   Pdp11_Code;
 
    Ada.Text_IO.Put_Line ("failures:" & Failures'Image);
    if Failures > 0 then
